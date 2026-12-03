@@ -84,7 +84,7 @@ export class CalendarDto {
 
 export class PublicNoticeDto {
   id: string;
-  /** KISA | AWS */
+  /** KISA | AWS | NODEJS */
   source: string;
   title: string;
   url: string;

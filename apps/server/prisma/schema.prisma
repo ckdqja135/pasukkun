@@ -225,9 +225,10 @@ enum SourceKey {
   EPSS
   KISA
   AWS
+  NODEJS
 }
 
-/// 국내 공공 보안공지 (KISA 보호나라). 영향 버전 정보가 없으므로 버전 매칭에 쓰지 않고 목록·달력에만 보여준다.
+/// 보안공지 (KISA 보호나라, AWS, Node.js). 영향 버전 정보가 없으므로 패키지 버전 매칭에 쓰지 않고 목록·달력·브리핑에 보여준다.
 model PublicNotice {
   id          String    @id @default(cuid())
   source      SourceKey
@@ -237,6 +238,10 @@ model PublicNotice {
   url         String
   publishedAt DateTime
   firstSeenAt DateTime  @default(now())
+  /// Node.js: 공지에 적힌 가장 높은 심각도
+  severity    String?
+  /// Node.js: 릴리스 라인 (예: "24"). 비어 있으면 모든 라인 (보안 릴리스 예고)
+  releaseLine String?
 
   @@unique([source, externalId])
   @@index([publishedAt])

@@ -53,9 +53,37 @@ const NEW_LOOKBACK_MS = 3 * DAY_MS;
 const NEW_PUBLISHED_MS = 30 * DAY_MS;
 const SEVERITY_ORDER = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
-type NewRule = { id: string; createdAt: Date; eventTypes: Prisma.JsonValue; minSeverity: string | null };
+type NewRule = { id: string; userId: string; createdAt: Date; eventTypes: Prisma.JsonValue; minSeverity: string | null };
+/** 우리 프로젝트에 설치된 버전이 걸린 새 공지는 규칙의 심각도 기준이 더 높아도 이 심각도부터 넣는다. */
+const OWN_MIN_SEVERITY = 'HIGH';
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+type NodeProject = { runtime: string; runtimeVersion: string; technologies: Array<{ technology: { slug: string } }> };
+
+/** Node.js 를 쓰는 프로젝트면 릴리스 라인("24"), 라인을 모르면 null, Node.js 를 쓰지 않으면 undefined */
+export function nodeLine(project: NodeProject): string | null | undefined {
+  const runtime = /node/i.test(project.runtime);
+  if (!runtime && !project.technologies.some((row) => row.technology.slug === 'nodejs')) return undefined;
+  return runtime ? (/^v?(\d+)/.exec(project.runtimeVersion.trim())?.[1] ?? null) : null;
+}
+
+/**
+ * Node.js 보안 공지마다 확인할 프로젝트를 "이름(쓰는 버전)" 으로 준다.
+ * 예고는 Node.js 를 쓰는 모든 프로젝트, 라인별 업데이트는 그 라인이거나 라인을 모르는 프로젝트.
+ */
+export function nodeTargets(releaseLine: string | null, projects: Array<NodeProject & { name: string }>): string[] {
+  return projects
+    .map((project) => ({ project, line: nodeLine(project) }))
+    .filter(({ line }) => line !== undefined && (!releaseLine || line === null || line === releaseLine))
+    .map(({ project }) => {
+      const version = project.runtimeVersion.trim().replace(/^v(?=\d)/, '');
+      const runtime = /node/i.test(project.runtime) || !project.runtime.trim() ? '' : `${project.runtime.trim()} `;
+      return `${project.name}(${version ? `${runtime}${version}` : '버전 미입력'})`;
+    });
+}
+
+const listNames = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}곳` : names.join(', '));
 
 /** 시큐리티 허브 방식의 제목: 아침(밤사이 발생분), 오후(오늘 발생분), 주말 */
 export function briefingTitle(slotAt: Date, fromAt: Date, timeZone: string): { title: string; scope: string } {
@@ -169,8 +197,16 @@ export class BriefingService {
     const since = new Date(Math.max(rule.createdAt.getTime(), slotAt.getTime() - NEW_LOOKBACK_MS));
     const types = Array.isArray(rule.eventTypes) ? (rule.eventTypes as string[]) : [];
     const severities = SEVERITY_ORDER.slice(0, SEVERITY_ORDER.indexOf((rule.minSeverity ?? 'CRITICAL') as (typeof SEVERITY_ORDER)[number]) + 1);
+    const ownSeverities = SEVERITY_ORDER.slice(0, SEVERITY_ORDER.indexOf(OWN_MIN_SEVERITY) + 1);
+    const fresh = { createdAt: { gt: since, lte: slotAt }, publishedAt: { gt: new Date(slotAt.getTime() - NEW_PUBLISHED_MS) } };
     const conditions: Prisma.VulnerabilityWhereInput[] = [
-      ...(types.includes('TECH_NEW_VULN') ? [{ createdAt: { gt: since, lte: slotAt }, publishedAt: { gt: new Date(slotAt.getTime() - NEW_PUBLISHED_MS) }, severity: { in: [...severities] } }] : []),
+      ...(types.includes('TECH_NEW_VULN')
+        ? [
+            { ...fresh, severity: { in: [...severities] } },
+            // 우리 프로젝트에 설치된 버전이 걸린 공지는 기준보다 낮아도 높음부터 넣는다.
+            { ...fresh, severity: { in: [...ownSeverities] }, findings: { some: { versionMatch: 'AFFECTED' as const, resolvedAt: null, project: { userId: rule.userId } } } },
+          ]
+        : []),
       ...(types.includes('KEV_ADDED') ? [{ kevAddedAt: { gt: since, lte: slotAt } }] : []),
     ];
     if (conditions.length === 0) return [];
@@ -196,7 +232,7 @@ export class BriefingService {
         ? await this.newVulnerabilityIds(rule, slotAt)
         : [...new Set(collected.map((row) => row.event?.vulnerabilityId).filter((id): id is string => !!id))];
     const otherTitles = [...new Set(collected.filter((row) => !row.event?.vulnerabilityId).map((row) => row.title))];
-    const [vulnerabilities, findings, patched, reported, notices] = await Promise.all([
+    const [vulnerabilities, findings, patched, reported, notices, nodeNotices, projects] = await Promise.all([
       this.prisma.vulnerability.findMany({
         where: { id: { in: vulnerabilityIds }, withdrawnAt: null },
         orderBy: { cvssScore: 'desc' },
@@ -212,7 +248,7 @@ export class BriefingService {
       }),
       this.prisma.finding.findMany({
         where: { vulnerabilityId: { in: vulnerabilityIds }, resolvedAt: null, versionMatch: 'AFFECTED', project: projectWhere },
-        select: { id: true, vulnerabilityId: true, priority: true, remediationStatus: true, fixedVersion: true, projectId: true, project: { select: { name: true } } },
+        select: { id: true, vulnerabilityId: true, priority: true, remediationStatus: true, fixedVersion: true, version: true, projectId: true, project: { select: { name: true } }, package: { select: { name: true } } },
       }),
       this.prisma.finding.findMany({
         where: { resolution: 'NOT_IN_CURRENT_SNAPSHOT', resolvedAt: { gt: from, lte: slotAt }, project: projectWhere },
@@ -227,12 +263,27 @@ export class BriefingService {
           this.prisma.publicNotice.findMany({ where: { source, firstSeenAt: { gt: from, lte: slotAt } }, orderBy: { publishedAt: 'desc' }, take: 5, select: { source: true, title: true, url: true } }),
         ),
       ).then((lists) => lists.flat()),
+      this.prisma.publicNotice.findMany({ where: { source: 'NODEJS', firstSeenAt: { gt: from, lte: slotAt } }, orderBy: [{ publishedAt: 'asc' }, { releaseLine: 'asc' }] }),
+      this.prisma.project.findMany({
+        where: projectWhere,
+        orderBy: { name: 'asc' },
+        select: { name: true, runtime: true, runtimeVersion: true, technologies: { select: { technology: { select: { slug: true } } } } },
+      }),
     ]);
+
+    // Node.js 보안 릴리스 예고와 라인별 업데이트는 그 Node.js 를 쓰는 우리 프로젝트와 함께 맨 위에 올린다.
+    const nodeItems = nodeNotices.flatMap((notice) => {
+      const targets = nodeTargets(notice.releaseLine, projects);
+      if (targets.length === 0) return [];
+      const severity = notice.severity ?? 'UNKNOWN';
+      return [{ tag: SEVERITY_LABEL[severity] ?? '확인', tone: SEVERITY_TONE[severity] ?? 'info', text: `${notice.title}, ${listNames(targets)} 확인 중`, href: notice.url, kev: false, affected: targets.length }];
+    });
 
     const ranked = vulnerabilities
       .map((vulnerability) => {
         const hits = findings.filter((finding) => finding.vulnerabilityId === vulnerability.id);
-        const projects = [...new Map(hits.map((hit) => [hit.projectId, hit.project.name])).values()];
+        // 프로젝트마다 설치된 패키지 버전을 붙인다. 예) 착착 서버(ws 8.18.0)
+        const projects = [...new Map(hits.map((hit) => [hit.projectId, `${hit.project.name}(${hit.package.name} ${hit.version})`])).values()];
         const best = hits.reduce<string | null>((top, hit) => ((PRIORITY_RANK[hit.priority] ?? 0) > (PRIORITY_RANK[top ?? ''] ?? 0) ? hit.priority : top), null);
         const kev = vulnerability.kevAddedAt !== null;
         const identifier = [...vulnerability.identifiers].sort((a, b) => (IDENTIFIER_ORDER[a.type] ?? 9) - (IDENTIFIER_ORDER[b.type] ?? 9))[0]?.value ?? null;
@@ -243,9 +294,9 @@ export class BriefingService {
           ]),
         ].slice(0, 3);
         const action = projects.length === 0 ? '참고' : hits.some((hit) => OPEN_STATUSES.includes(hit.remediationStatus)) ? '조치 필요' : '처리 중';
-        const impact = projects.length === 0 ? '영향 자산 없음' : `영향 프로젝트 ${projects.length}곳(${projects.slice(0, 3).join(', ')}${projects.length > 3 ? ' 외' : ''})`;
+        const impact = projects.length === 0 ? '영향 자산 없음' : `${listNames(projects)} ${action}`;
         const name = truncate([identifier, vulnerability.title].filter(Boolean).join(' '), 90);
-        const parts = [name, ...(kev ? ['실제 악용(KEV)'] : []), ...(fixedVersions.length > 0 ? [`${fixedVersions.join('/')}에서 수정`] : []), impact, ...(projects.length > 0 ? [action] : [])];
+        const parts = [name, ...(kev ? ['실제 악용(KEV)'] : []), ...(fixedVersions.length > 0 ? [`${fixedVersions.join('/')}에서 수정`] : []), impact];
         return {
           vulnerability,
           identifier,
@@ -264,20 +315,21 @@ export class BriefingService {
       .sort((a, b) => b.rank - a.rank);
 
     const items: BriefingItem[] = [
+      ...nodeItems,
       ...ranked.map((row) => ({ tag: row.tag, tone: row.tone as Tone, text: row.text, href: row.href, kev: row.kev, affected: row.projects.length })),
       ...otherTitles.map((title) => ({ tag: '분석', tone: 'info' as Tone, text: truncate(title, 120), href: '/projects', kev: false, affected: 0 })),
     ]
       .slice(0, MAX_ITEMS)
       .map((item, i) => ({ i, ...item }));
-    const totalItems = ranked.length + otherTitles.length;
+    const totalItems = nodeItems.length + ranked.length + otherTitles.length;
     const kevCount = ranked.filter((row) => row.kev).length;
     const affectedProjects = new Set(findings.map((finding) => finding.projectId)).size;
-    const allCritical = ranked.length > 0 && otherTitles.length === 0 && ranked.every((row) => row.critical);
+    const allCritical = ranked.length > 0 && otherTitles.length === 0 && nodeItems.length === 0 && ranked.every((row) => row.critical);
 
     const { title, scope } = briefingTitle(slotAt, from, timeZone);
     const headline =
       totalItems > 0
-        ? `${scope} ${allCritical ? '치명 ' : ''}이슈 ${totalItems}건${kevCount > 0 ? `(KEV ${kevCount}건)` : ''}, ${affectedProjects > 0 ? `우리 프로젝트 ${affectedProjects}곳 영향` : '우리 자산 영향은 없습니다'}`
+        ? `${scope} ${allCritical ? '치명 ' : ''}이슈 ${totalItems}건${kevCount > 0 ? `(KEV ${kevCount}건)` : ''}, ${affectedProjects > 0 ? `우리 프로젝트 ${affectedProjects}곳 영향` : nodeItems.length > 0 ? 'Node.js 쓰는 프로젝트 확인 필요' : '우리 자산 영향은 없습니다'}`
         : patched.length > 0
           ? `새 이슈 없음, 패치 ${patched.length}건 확인`
           : '새 이슈 없음';
@@ -289,6 +341,7 @@ export class BriefingService {
             affectedProjects > 0 ? `등록된 프로젝트 ${affectedProjects}곳에서 영향이 확인되었습니다.` : '등록된 자산 중 영향이 확인된 곳은 없습니다.',
           ]
         : [`${scope} 새 이슈가 없습니다.`];
+    if (nodeItems.length > 0) sentences.push(`Node.js 보안 릴리스 소식 ${nodeItems.length}건이 있어 Node.js 를 쓰는 프로젝트를 확인해야 합니다.`);
     sentences.push(`지난 브리핑 이후 점검에서 패치 ${patched.length}건을 확인했습니다.`);
     if (reported.length > 0) sentences.push(`조치 보고 ${reported.length}건은 다음 점검에서 버전을 확인합니다.`);
 
@@ -304,8 +357,9 @@ export class BriefingService {
     const aiInput: BriefingAiInput = {
       title,
       counts: { items: totalItems, kev: kevCount, affectedProjects, patchesConfirmed: patched.length, reported: reported.length },
-      items: ranked.slice(0, MAX_ITEMS).map((row, i) => ({
-        i,
+      // 화면의 순서(Node.js 항목 다음)와 같은 번호를 주어 AI 가 고친 문구가 제자리에 들어가게 한다.
+      items: ranked.slice(0, Math.max(MAX_ITEMS - nodeItems.length, 0)).map((row, i) => ({
+        i: nodeItems.length + i,
         identifier: row.identifier,
         title: truncate(row.vulnerability.title, 200),
         description: truncate(
@@ -319,9 +373,10 @@ export class BriefingService {
         affectedProjects: row.projects,
         action: row.action,
       })),
-      notices: notices.map((notice) => notice.title),
+      notices: [...nodeItems.map((item) => item.text), ...notices.map((notice) => notice.title)],
     };
-    const tone: Tone = ranked.some((row) => row.kev || row.tone === 'urgent') && affectedProjects > 0 ? 'urgent' : kevCount > 0 || affectedProjects > 0 ? 'high' : 'info';
+    const nodeAlert = nodeItems.some((item) => item.tone === 'urgent' || item.tone === 'high');
+    const tone: Tone = ranked.some((row) => row.kev || row.tone === 'urgent') && affectedProjects > 0 ? 'urgent' : kevCount > 0 || affectedProjects > 0 || nodeAlert ? 'high' : 'info';
     return { title, headline, summary: sentences.join(' '), tone, content, aiInput };
   }
 

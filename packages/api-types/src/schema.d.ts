@@ -837,7 +837,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 보안공지 (KISA 보호나라, AWS) 출처별 최근 목록 */
+        /** 보안공지 (KISA 보호나라, AWS, Node.js) 출처별 최근 목록 */
         get: operations["InsightController_notices"];
         put?: never;
         post?: never;
@@ -1913,7 +1913,7 @@ export interface components {
         };
         PublicNoticeDto: {
             id: string;
-            /** @description KISA | AWS */
+            /** @description KISA | AWS | NODEJS */
             source: string;
             title: string;
             url: string;

@@ -58,7 +58,7 @@ At the bottom of the menu you can see your GitHub username, switch **다크/라�
 - **긴급 검토 항목** (Urgent items): what to look at first.
 - **최근 공개된 취약점** (Recently published): recent advisories matching your saved technologies. This means the advisory is related, not that your project is affected. If the list is empty, check how your technology groups are combined (see [Technologies of interest](#관심-기술-technologies-of-interest)).
 - **내 프로젝트** (My projects): latest scan status and urgent/open counts per project.
-- **보안공지** (Security notices): the latest KISA 보호나라 notices and AWS security bulletins, listed by source. They have no affected version data, so they are not matched against your projects; open them and check yourself.
+- **보안공지** (Security notices): the latest KISA 보호나라 notices, AWS security bulletins, and Node.js security release posts, listed by source. They have no package version data, so they are not matched against your lockfiles; open them and check yourself. Node.js security releases also go into security briefings with the projects that run Node.js (see [Security briefing](#보안-브리핑-security-briefing)).
 - **데이터 수집 상태** (Data collection status): each source shows normal / collecting / delayed / failed.
 
 ## 비상 달력 (Emergency calendar)
@@ -142,7 +142,7 @@ Click **프로젝트 등록** (Register project) and fill in the form.
 | 프로젝트명 · 설명 (Name · Description) | Shown on screens and in notifications |
 | 환경 (Environment) | Production / development / test, pick all that apply. None picked counts as production |
 | 인터넷 공개 여부 (Internet exposure) | Public / internal / unknown. Unknown is treated like public |
-| 런타임 · 운영체제 · 배포판 · 아키텍처 (Runtime, OS, distro, architecture) | For your records only. Not used for automatic decisions |
+| 런타임 · 운영체제 · 배포판 · 아키텍처 (Runtime, OS, distro, architecture) | For your records, except the runtime: a project whose runtime is Node.js (or that uses the Node.js technology) is listed under Node.js security releases in briefings, with its runtime version. Enter the version (for example 24.22.3) so it is listed only under its own release line |
 | 사용 기술 (Technologies) | Languages and frameworks the project uses |
 | 담당 메모 (Notes) | Free text |
 
@@ -298,7 +298,7 @@ If the connect buttons are disabled, the bot is not set up on this server yet. C
 There are three kinds of rules:
 - **관심 기술 알림** (Technology interest): advisories matching your saved technologies. Related, not necessarily affecting your projects.
 - **프로젝트 영향 알림** (Project impact): when an installed version in your project falls inside an affected range. On a project's first scan, you get one summary instead of one message per existing item. Malicious packages found in that scan are named in the summary.
-- **전체 신규 취약점 브리핑** (All new vulnerabilities): every newly published advisory at or above the severity you choose, whatever product it is for, such as routers or WordPress plugins. It comes only as a security briefing at the times you set, most severe first, and each line says whether any of your projects is affected. You can also include advisories newly added to KEV, whatever their severity. Advisories without a severity yet go into a later briefing once they get one. An advisory is never repeated in a later briefing of the same rule.
+- **전체 신규 취약점 브리핑** (All new vulnerabilities): every newly published advisory at or above the severity you choose, whatever product it is for, such as routers or WordPress plugins. A new advisory that matches a version installed in one of your projects is included from high severity even if your threshold is higher. It comes only as a security briefing at the times you set, most severe first, and each line names the affected projects with the installed package version, such as shop-api(ws 8.18.0), or says no asset is affected. You can also include advisories newly added to KEV, whatever their severity. Advisories without a severity yet go into a later briefing once they get one. An advisory is never repeated in a later briefing of the same rule.
 
 Click **규칙 추가** (Add rule) and set:
 
@@ -333,7 +333,8 @@ When a rule collects instead of sending immediately, **모아 받는 형식** (D
 A security briefing is titled by when it is sent: 아침 보안 브리핑(밤사이 발생분) (morning, overnight issues) for the first one of the day, 오후 보안 브리핑(오늘 발생분) (afternoon, today's issues) for later ones, and 주말 보안 브리핑 (weekend) on Saturday and Sunday. It contains:
 
 - A one-line headline and a short summary: how many new issues came in since the last briefing, whether any are in KEV, how many of your projects are affected, and how many patches were confirmed.
-- **새 이슈** (New issues): each issue with its priority, KEV status, affected projects, and whether action is needed (조치 필요) or it is for reference only (참고).
+- **새 이슈** (New issues): each issue with its priority, KEV status, affected projects with the installed package version, and whether action is needed (조치 필요) or it is for reference only (참고).
+  - Node.js security releases come first: the pre-announcement, such as "[높음] Node.js 12월 9일 보안 릴리스 예고, api(24.22.3), worker(버전 미입력) 확인 중", and on release day one line per release line with the fixed version, such as "[높음] Node.js 24 보안 업데이트(24.23.1), api(24.22.3) 확인 중". Each lists your projects that run Node.js with their runtime version. A project on another release line is left out; a project without a runtime version is listed under every line. The severity is the one the Node.js post gives for that line.
 - **패치 확인** (Patch check): items that the latest scans no longer find because the installed version changed, and items you marked 조치 완료 (Done) that will be confirmed at the next check (조치 보고).
 - **보안공지** (Security notices): KISA notices and AWS security bulletins collected since the last briefing, each marked with its source.
 
@@ -440,6 +441,7 @@ Rarely, the same notification may arrive twice.
 | FIRST EPSS | Estimated probability of exploitation activity in the next 30 days |
 | KISA 보호나라 | Korean public security notices (shown as related notices only, not matched by version) |
 | AWS | AWS security bulletins for AWS services and tools (shown as related notices only, not matched by version) |
+| Node.js | Node.js security release pre-announcements and per-line releases (listed in briefings with the projects that run Node.js) |
 
 ## Good to know
 
@@ -450,5 +452,5 @@ Rarely, the same notification may arrive twice.
 - **EPSS is not the chance that your project gets attacked.** It estimates how likely the vulnerability is to be exploited somewhere in the next 30 days.
 - **Supported scope**
   - Installed-version scanning covers npm, pnpm, and Yarn projects (package-lock.json, pnpm-lock.yaml, yarn.lock).
-  - Runtime and OS versions are recorded but not judged automatically. Related advisories are marked for manual review.
+  - Runtime and OS versions are recorded but not judged automatically. The Node.js runtime version only decides which Node.js security release lines list the project in briefings.
 - **What leaves the server**: only package names and versions during scans. Never source code.

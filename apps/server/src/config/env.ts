@@ -70,6 +70,7 @@ const schema = z.object({
   INGEST_EPSS_MINUTES: int(1440, 360),
   INGEST_KISA_MINUTES: int(60, 30),
   INGEST_AWS_MINUTES: int(60, 30),
+  INGEST_NODEJS_MINUTES: int(60, 30),
   RESCAN_MINUTES: int(1440, 60),
   EPSS_THRESHOLD: z
     .string()
@@ -106,7 +107,7 @@ export interface AppEnv {
   githubToken?: string;
   nvdApiKey?: string;
   initialFeedDays: number;
-  intervals: { GHSA: number; NVD: number; KEV: number; EPSS: number; KISA: number; AWS: number; OSV: number };
+  intervals: { GHSA: number; NVD: number; KEV: number; EPSS: number; KISA: number; AWS: number; NODEJS: number; OSV: number };
   rescanMinutes: number;
   epssThreshold: number;
   uploadMaxBytes: number;
@@ -170,6 +171,7 @@ export function loadEnv(): AppEnv {
       EPSS: parsed.INGEST_EPSS_MINUTES,
       KISA: parsed.INGEST_KISA_MINUTES,
       AWS: parsed.INGEST_AWS_MINUTES,
+      NODEJS: parsed.INGEST_NODEJS_MINUTES,
       OSV: parsed.RESCAN_MINUTES,
     },
     rescanMinutes: parsed.RESCAN_MINUTES,

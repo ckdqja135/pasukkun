@@ -1,8 +1,9 @@
 import { PrismaService } from '../src/db/prisma.service.js';
+import { normalizeGhsa } from '../src/ingestion/adapters/ghsa.adapter.js';
 import { normalizeNvd } from '../src/ingestion/adapters/nvd.adapter.js';
 import { VulnerabilityUpsertService } from '../src/ingestion/upsert.service.js';
 import { DeliveryService } from '../src/notification/delivery.service.js';
-import { nvdFixture } from './fixtures/advisories.js';
+import { ghsaFixture, lockfileFixture, nvdFixture } from './fixtures/advisories.js';
 import { createTestContext, type TestClient, type TestContext } from './harness.js';
 
 describe('알림: 전체 신규 취약점 브리핑', () => {
@@ -19,7 +20,7 @@ describe('알림: 전체 신규 취약점 브리핑', () => {
     expect(await deliveries.createDueDigests(at)).toBe(1);
     await ctx.drain();
     for (let i = 0; i < 20 && (await deliveries.processDue(new Date(at.getTime() + 1000))) > 0; i += 1);
-    const list = (await user.get('/briefings').expect(200)).body as { items: Array<{ headline: string; totalItems: number; items: Array<{ text: string }> }> };
+    const list = (await user.get('/briefings').expect(200)).body as { items: Array<{ headline: string; totalItems: number; items: Array<{ tag: string; text: string }> }> };
     return list.items[0];
   };
   const iso = (ms: number) => new Date(ms).toISOString().replace('Z', '');
@@ -89,5 +90,55 @@ describe('알림: 전체 신규 취약점 브리핑', () => {
     await nvd('CVE-2099-1004', 'Not yet scored issue.', { score: 9.1 });
     const second = await briefingAt(new Date(start + 2 * DAY));
     expect(second.items.map((item) => item.text)).toEqual(['CVE-2099-1004 Not yet scored issue., 영향 자산 없음']);
+  });
+
+  it('우리 프로젝트에 설치된 버전이 걸린 새 공지는 기준(치명)보다 낮은 높음이어도 설치 버전과 함께 넣는다', async () => {
+    const projectId = (await user.post('/projects', { name: 'shop-api', environments: ['PRODUCTION'], exposure: 'PUBLIC' }).expect(201)).body.id as string;
+    await user.post(`/projects/${projectId}/snapshots`, { inputType: 'LOCKFILE', lockfileContent: lockfileFixture() }).expect(201);
+    await ctx.drain();
+    const now = new Date().toISOString();
+    await upserts.upsert(
+      normalizeGhsa(ghsaFixture({ ghsa_id: 'GHSA-own1-own1-own1', cve_id: 'CVE-2099-2001', identifiers: [{ type: 'CVE', value: 'CVE-2099-2001' }], published_at: now, updated_at: now })),
+      { emitEvents: true },
+    );
+    await ctx.drain();
+    await nvd('CVE-2099-2002', 'Unrelated high issue.', { score: 7.5 });
+
+    const third = await briefingAt(new Date(start + 3 * DAY));
+    expect(third.totalItems).toBe(1);
+    expect(third.items[0].text).toMatch(/^CVE-2099-2001 fixture-lib: prototype pollution in merge\(\), .*에서 수정, shop-api\(fixture-lib 2\.1\.0\) 조치 필요$/);
+  });
+
+  it('Node.js 보안 릴리스 예고와 라인별 업데이트를 Node.js 를 쓰는 프로젝트와 그 버전을 붙여 맨 위에 넣는다', async () => {
+    const nodejs = await prisma.technology.findUniqueOrThrow({ where: { slug: 'nodejs' } });
+    await user.post('/projects', { name: 'api-22', runtime: 'Node.js', runtimeVersion: '22.11.0' }).expect(201);
+    await user.post('/projects', { name: 'api-24', runtime: 'Node.js', runtimeVersion: 'v24.22.0' }).expect(201);
+    await user.post('/projects', { name: 'desktop', runtime: 'Electron', runtimeVersion: '45.6.0', technologyIds: [nodejs.id] }).expect(201);
+    await user.post('/projects', { name: 'worker', runtime: 'Node.js' }).expect(201);
+    await user.post('/projects', { name: 'web' }).expect(201);
+    // 지난 브리핑을 만든 뒤에 처음 본 공지로 넣는다.
+    const rule = await prisma.subscriptionRule.findFirstOrThrow({ where: { kind: 'ALL_NEW' } });
+    const firstSeenAt = new Date(rule.lastDigestAt!.getTime() + 60_000);
+    const publishedAt = new Date();
+    const notice = (externalId: string, title: string, severity: string, releaseLine: string | null) =>
+      prisma.publicNotice.create({ data: { source: 'NODEJS', externalId, title, url: 'https://nodejs.org/en/blog/vulnerability/december-2099-security-releases', publishedAt, firstSeenAt, severity, releaseLine } });
+    await notice('december-2099-security-releases', 'Node.js 12월 9일 보안 릴리스 예고', 'HIGH', null);
+    await notice('december-2099-security-releases:26', 'Node.js 26 보안 업데이트(26.14.1)', 'HIGH', '26');
+    await notice('december-2099-security-releases:24', 'Node.js 24 보안 업데이트(24.23.1)', 'MEDIUM', '24');
+    await notice('december-2099-security-releases:22', 'Node.js 22 보안 업데이트(22.23.6)', 'HIGH', '22');
+
+    const fourth = await briefingAt(new Date(start + 4 * DAY));
+    expect(fourth.items.map((item) => [item.tag, item.text])).toEqual([
+      ['높음', 'Node.js 12월 9일 보안 릴리스 예고, api-22(22.11.0), api-24(24.22.0), desktop(Electron 45.6.0) 외 1곳 확인 중'],
+      ['높음', 'Node.js 22 보안 업데이트(22.23.6), api-22(22.11.0), desktop(Electron 45.6.0), worker(버전 미입력) 확인 중'],
+      ['보통', 'Node.js 24 보안 업데이트(24.23.1), api-24(24.22.0), desktop(Electron 45.6.0), worker(버전 미입력) 확인 중'],
+      ['높음', 'Node.js 26 보안 업데이트(26.14.1), desktop(Electron 45.6.0), worker(버전 미입력) 확인 중'],
+    ]);
+    expect(fourth.headline).toContain('Node.js 쓰는 프로젝트 확인 필요');
+    expect(String(ctx.bots.chakchakSent.at(-1)?.body.text)).toContain('[높음] Node.js 22 보안 업데이트(22.23.6), api-22(22.11.0), desktop(Electron 45.6.0), worker(버전 미입력) 확인 중');
+
+    // 한 번 넣은 공지는 다음 브리핑에 다시 넣지 않는다.
+    const fifth = await briefingAt(new Date(start + 5 * DAY));
+    expect(fifth.items.some((item) => item.text.includes('Node.js'))).toBe(false);
   });
 });

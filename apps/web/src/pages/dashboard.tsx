@@ -191,10 +191,11 @@ export function DashboardPage() {
   );
 }
 
-/** 보안공지 (KISA 보호나라, AWS). 영향 버전 정보가 없어 프로젝트와 대조하지 않는다. */
+/** 보안공지 (KISA 보호나라, AWS, Node.js). 영향 버전 정보가 없어 패키지 버전과 대조하지 않는다. */
 const NOTICE_SOURCES = [
   { key: 'KISA', label: 'KISA 보호나라' },
   { key: 'AWS', label: 'AWS' },
+  { key: 'NODEJS', label: 'Node.js 보안 릴리스' },
 ];
 
 function PublicNotices() {
@@ -204,7 +205,7 @@ function PublicNotices() {
     <Card>
       <CardHeader>
         <CardTitle>보안공지</CardTitle>
-        <CardDescription>KISA 보호나라와 AWS 의 보안 공지입니다. 영향 버전 정보가 없어 프로젝트와 자동으로 대조하지 않으니 직접 확인해 주세요.</CardDescription>
+        <CardDescription>KISA 보호나라, AWS, Node.js 의 보안 공지입니다. 영향 버전 정보가 없어 프로젝트와 자동으로 대조하지 않으니 직접 확인해 주세요. Node.js 보안 릴리스는 브리핑에서 Node.js 를 쓰는 프로젝트와 함께 알려 드립니다.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {NOTICE_SOURCES.map(({ key, label }) => {

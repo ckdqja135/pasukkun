@@ -68,9 +68,15 @@ function BriefingBlock({ briefing, selected }: { briefing: Briefing; selected: b
               <li key={index} className="flex items-start gap-2 text-sm">
                 <span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">{index + 1}.</span>
                 <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold', TAG_TONE[item.tone])}>{item.tag}</span>
-                <Link to={item.href} className="text-primary underline-offset-2 hover:underline">
-                  {item.text}
-                </Link>
+                {/^https:\/\//.test(item.href) ? (
+                  <a href={item.href} target="_blank" rel="noreferrer noopener" className="text-primary underline-offset-2 hover:underline">
+                    {item.text}
+                  </a>
+                ) : (
+                  <Link to={item.href} className="text-primary underline-offset-2 hover:underline">
+                    {item.text}
+                  </Link>
+                )}
               </li>
             ))}
           </ol>
