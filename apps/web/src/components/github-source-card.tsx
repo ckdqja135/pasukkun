@@ -20,6 +20,7 @@ const FILE_LABEL: Record<'NPM' | 'PNPM' | 'YARN', string> = { NPM: 'package-lock
 export function snapshotLabel(snapshot: Snapshot): string {
   if (snapshot.inputType === 'MANUAL') return '직접 입력';
   const file = snapshot.lockfileFormat ? `${FILE_LABEL[snapshot.lockfileFormat]} v${snapshot.lockfileVersion}` : `lockfile v${snapshot.lockfileVersion}`;
+  if (snapshot.source === 'LOCAL') return `맥 폴더 · ${file}`;
   return snapshot.source === 'GITHUB' ? `GitHub${snapshot.sourceRef ? ` ${snapshot.sourceRef.slice(0, 7)}` : ''} · ${file}` : file;
 }
 

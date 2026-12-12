@@ -796,6 +796,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/local/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LocalController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 맥의 프로젝트 폴더를 연결(또는 바꿈)하고 바로 확인한다. */
+        put: operations["LocalController_link"];
+        post?: never;
+        /** 연결 해제. 프로젝트와 지금까지의 결과는 남는다. */
+        delete: operations["LocalController_disconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/local/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** [지금 확인]: lockfile 과 Node.js 버전이 바뀌었는지 바로 확인한다. */
+        post: operations["LocalController_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/remediation/packages": {
         parameters: {
             query?: never;
@@ -1133,12 +1184,12 @@ export interface components {
             id: string;
             seq: number;
             /** @enum {string} */
-            inputType: "LOCKFILE" | "MANUAL";
+            inputType: "MANUAL" | "LOCKFILE";
             /**
-             * @description UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴)
+             * @description UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴) / LOCAL(맥 폴더에서 자동으로 읽음)
              * @enum {string}
              */
-            source: "UPLOAD" | "GITHUB";
+            source: "UPLOAD" | "GITHUB" | "LOCAL";
             /** @enum {string|null} */
             lockfileFormat: "NPM" | "PNPM" | "YARN" | null;
             /** @description GitHub 에서 가져온 시점의 커밋 */
@@ -1165,7 +1216,7 @@ export interface components {
              * @description PARTIAL: 일부 조회 실패 - 결과에 없는 항목을 "일치 없음"으로 해석하면 안 된다
              * @enum {string}
              */
-            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "PARTIAL";
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED";
             isInitial: boolean;
             packagesTotal: number;
             packagesScanned: number;
@@ -1206,13 +1257,31 @@ export interface components {
             /** @description 저장소 안의 lockfile 주소 */
             url: string;
         };
+        ProjectLocalDto: {
+            /** @description 연결한 폴더 (실제 경로) */
+            path: string;
+            /** @description 마지막으로 읽은 lockfile 이름 */
+            lockfileName: string | null;
+            /** @description 폴더에서 읽은 Node.js 버전 */
+            nodeVersion: string | null;
+            /** @description 그 버전을 읽은 파일 (.nvmrc, .node-version) */
+            nodeVersionFile: string | null;
+            /**
+             * @description OK / ERROR(이번 확인 실패, 다음에 다시 시도)
+             * @enum {string}
+             */
+            status: "OK" | "ERROR";
+            error: string | null;
+            lastCheckedAt: string | null;
+            lastChangedAt: string | null;
+        };
         ProjectDto: {
             id: string;
             name: string;
             description: string;
             environments: string[];
             /** @enum {string} */
-            exposure: "UNKNOWN" | "PUBLIC" | "INTERNAL";
+            exposure: "PUBLIC" | "INTERNAL" | "UNKNOWN";
             runtime: string;
             runtimeVersion: string;
             os: string;
@@ -1227,6 +1296,8 @@ export interface components {
             counts: components["schemas"]["ProjectCountsDto"];
             /** @description GitHub 저장소와 연결된 프로젝트면 그 정보 */
             github: components["schemas"]["ProjectGithubDto"] | null;
+            /** @description 맥 폴더와 연결된 프로젝트면 그 정보 */
+            local: components["schemas"]["ProjectLocalDto"] | null;
         };
         ProjectInputDto: {
             name: string;
@@ -1848,6 +1919,18 @@ export interface components {
         GithubImportResultDto: {
             created: components["schemas"]["GithubImportedProjectDto"][];
             skipped: components["schemas"]["GithubSkippedDto"][];
+        };
+        LocalStatusDto: {
+            /** @description 서버 설정에 LOCAL_PROJECTS_ROOT 가 있어 폴더를 연결할 수 있는지 */
+            enabled: boolean;
+            /** @description 연결할 수 있는 최상위 폴더 */
+            root: string | null;
+            /** @description 연결된 폴더를 확인하는 주기 (분) */
+            syncMinutes: number;
+        };
+        LocalLinkInputDto: {
+            /** @description 프로젝트 폴더의 전체 경로 (LOCAL_PROJECTS_ROOT 안) */
+            path: string;
         };
         ProjectRefDto: {
             id: string;
@@ -3305,6 +3388,92 @@ export interface operations {
         };
     };
     GithubController_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    LocalController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalStatusDto"];
+                };
+            };
+        };
+    };
+    LocalController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalLinkInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    LocalController_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    LocalController_sync: {
         parameters: {
             query?: never;
             header?: never;

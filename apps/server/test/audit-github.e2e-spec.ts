@@ -105,12 +105,12 @@ describe('audit: github / projects / jobs / calendar', () => {
     it('readers never see a half-written snapshot (current pointer + package rows consistent)', async () => {
       const projects = ctx.get(ProjectService);
       const pid = (await carol.post('/projects', { name: 'dirty-read' }).expect(201)).body.id as string;
-      await projects.createSnapshotFromSource(pid, { content: npmLock(5), packageJson: null, fileName: 'package-lock.json', sourceRef: null });
+      await projects.createSnapshotFromSource(pid, { content: npmLock(5), packageJson: null, fileName: 'package-lock.json', sourceRef: null, source: 'GITHUB' });
       let done = false;
       let polls = 0;
       const seen = new Set<string>();
       const save = projects
-        .createSnapshotFromSource(pid, { content: npmLock(3000, 2), packageJson: null, fileName: 'package-lock.json', sourceRef: null })
+        .createSnapshotFromSource(pid, { content: npmLock(3000, 2), packageJson: null, fileName: 'package-lock.json', sourceRef: null, source: 'GITHUB' })
         .finally(() => (done = true));
       while (!done) {
         const current = await prisma.projectSnapshot.findMany({ where: { projectId: pid, isCurrent: true }, select: { seq: true, packageCount: true, _count: { select: { packages: true } } } });

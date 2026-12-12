@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -79,6 +79,7 @@ export interface TestContext {
 
 export async function createTestContext(): Promise<TestContext> {
   const dir = mkdtempSync(join(tmpdir(), 'pasukkun-test-'));
+  mkdirSync(join(dir, 'projects'));
   const appKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const appKeyPath = join(dir, 'github-app.pem');
   writeFileSync(appKeyPath, appKeys.privateKey.export({ type: 'pkcs1', format: 'pem' }), { mode: 0o600 });
@@ -86,6 +87,7 @@ export async function createTestContext(): Promise<TestContext> {
     NODE_ENV: 'test',
     ENV_FILE: join(dir, 'no-such.env'),
     DATABASE_PATH: join(dir, 'test.db'),
+    LOCAL_PROJECTS_ROOT: join(dir, 'projects'),
     TELEGRAM_BOT_TOKEN: '123456789:AAfixturefixturefixturefixturefixture',
     DISCORD_BOT_TOKEN: 'fixture-discord-bot-token',
     DISCORD_CLIENT_ID: '111111111111111111',

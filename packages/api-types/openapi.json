@@ -2160,6 +2160,128 @@
         ]
       }
     },
+    "/api/v1/local/status": {
+      "get": {
+        "operationId": "LocalController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "local"
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/local": {
+      "put": {
+        "operationId": "LocalController_link",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalLinkInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "맥의 프로젝트 폴더를 연결(또는 바꿈)하고 바로 확인한다.",
+        "tags": [
+          "local"
+        ]
+      },
+      "delete": {
+        "operationId": "LocalController_disconnect",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "연결 해제. 프로젝트와 지금까지의 결과는 남는다.",
+        "tags": [
+          "local"
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/local/sync": {
+      "post": {
+        "operationId": "LocalController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "[지금 확인]: lockfile 과 Node.js 버전이 바뀌었는지 바로 확인한다.",
+        "tags": [
+          "local"
+        ]
+      }
+    },
     "/api/v1/remediation/packages": {
       "get": {
         "operationId": "InsightController_packages",
@@ -3240,16 +3362,17 @@
           },
           "inputType": {
             "enum": [
-              "LOCKFILE",
-              "MANUAL"
+              "MANUAL",
+              "LOCKFILE"
             ],
             "type": "string"
           },
           "source": {
-            "description": "UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴)",
+            "description": "UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴) / LOCAL(맥 폴더에서 자동으로 읽음)",
             "enum": [
               "UPLOAD",
-              "GITHUB"
+              "GITHUB",
+              "LOCAL"
             ],
             "type": "string"
           },
@@ -3349,8 +3472,8 @@
               "QUEUED",
               "RUNNING",
               "SUCCEEDED",
-              "FAILED",
-              "PARTIAL"
+              "PARTIAL",
+              "FAILED"
             ],
             "type": "string"
           },
@@ -3497,6 +3620,60 @@
           "url"
         ]
       },
+      "ProjectLocalDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "연결한 폴더 (실제 경로)"
+          },
+          "lockfileName": {
+            "type": "string",
+            "nullable": true,
+            "description": "마지막으로 읽은 lockfile 이름"
+          },
+          "nodeVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "폴더에서 읽은 Node.js 버전"
+          },
+          "nodeVersionFile": {
+            "type": "string",
+            "nullable": true,
+            "description": "그 버전을 읽은 파일 (.nvmrc, .node-version)"
+          },
+          "status": {
+            "type": "string",
+            "description": "OK / ERROR(이번 확인 실패, 다음에 다시 시도)",
+            "enum": [
+              "OK",
+              "ERROR"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastChangedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "path",
+          "lockfileName",
+          "nodeVersion",
+          "nodeVersionFile",
+          "status",
+          "error",
+          "lastCheckedAt",
+          "lastChangedAt"
+        ]
+      },
       "ProjectDto": {
         "type": "object",
         "properties": {
@@ -3517,9 +3694,9 @@
           },
           "exposure": {
             "enum": [
-              "UNKNOWN",
               "PUBLIC",
-              "INTERNAL"
+              "INTERNAL",
+              "UNKNOWN"
             ],
             "type": "string"
           },
@@ -3583,6 +3760,16 @@
                 "$ref": "#/components/schemas/ProjectGithubDto"
               }
             ]
+          },
+          "local": {
+            "nullable": true,
+            "description": "맥 폴더와 연결된 프로젝트면 그 정보",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectLocalDto"
+              }
+            ]
           }
         },
         "required": [
@@ -3603,7 +3790,8 @@
           "currentSnapshot",
           "lastScan",
           "counts",
-          "github"
+          "github",
+          "local"
         ]
       },
       "ProjectInputDto": {
@@ -5896,6 +6084,43 @@
         "required": [
           "created",
           "skipped"
+        ]
+      },
+      "LocalStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "서버 설정에 LOCAL_PROJECTS_ROOT 가 있어 폴더를 연결할 수 있는지"
+          },
+          "root": {
+            "type": "string",
+            "nullable": true,
+            "description": "연결할 수 있는 최상위 폴더"
+          },
+          "syncMinutes": {
+            "type": "number",
+            "description": "연결된 폴더를 확인하는 주기 (분)"
+          }
+        },
+        "required": [
+          "enabled",
+          "root",
+          "syncMinutes"
+        ]
+      },
+      "LocalLinkInputDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "프로젝트 폴더의 전체 경로 (LOCAL_PROJECTS_ROOT 안)",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "path"
         ]
       },
       "ProjectRefDto": {

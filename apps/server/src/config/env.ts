@@ -58,6 +58,10 @@ const schema = z.object({
   GITHUB_APP_PRIVATE_KEY_PATH: optional,
   /** 연결된 저장소의 lockfile 변경을 확인하는 주기 (분) */
   GITHUB_SYNC_MINUTES: int(360, 60),
+  /** 맥의 프로젝트 폴더를 연결할 수 있는 최상위 폴더 (절대 경로). 비우면 폴더 연결을 쓰지 않는다. */
+  LOCAL_PROJECTS_ROOT: optional,
+  /** 연결된 폴더의 lockfile 과 Node.js 버전을 확인하는 주기 (분) */
+  LOCAL_SYNC_MINUTES: int(10, 1),
   ANTHROPIC_API_KEY: optional,
   BRIEFING_AI_MODEL: optional,
   SWAGGER_ENABLED: optional,
@@ -98,6 +102,9 @@ export interface AppEnv {
   githubOAuth: { clientId: string; clientSecret: string } | null;
   githubApp: { clientId: string; clientSecret: string; slug: string; privateKey: KeyObject } | null;
   githubSyncMinutes: number;
+  /** 폴더 연결을 허용하는 최상위 폴더 (절대 경로, 없으면 꺼짐) */
+  localProjectsRoot: string | null;
+  localSyncMinutes: number;
   /** 보안 브리핑 AI 요약 (키가 없으면 꺼짐) */
   briefingAi: { apiKey: string; model: string } | null;
   /** 소문자 GitHub 아이디. 비어 있으면 제한 없음 */
@@ -153,6 +160,8 @@ export function loadEnv(): AppEnv {
         : null,
     githubApp: loadGithubApp(parsed),
     githubSyncMinutes: parsed.GITHUB_SYNC_MINUTES,
+    localProjectsRoot: loadLocalRoot(parsed.LOCAL_PROJECTS_ROOT),
+    localSyncMinutes: parsed.LOCAL_SYNC_MINUTES,
     briefingAi: parsed.ANTHROPIC_API_KEY ? { apiKey: parsed.ANTHROPIC_API_KEY, model: parsed.BRIEFING_AI_MODEL ?? 'claude-opus-5-5' } : null,
     allowedGithubUsers: (parsed.GITHUB_OAUTH_ALLOWED_USERS ?? '')
       .split(',')
@@ -206,6 +215,12 @@ function loadGithubApp(parsed: z.infer<typeof schema>): AppEnv['githubApp'] {
     // 키 내용은 메시지에 넣지 않는다.
     throw new Error(`GITHUB_APP_PRIVATE_KEY_PATH 의 개인 키를 읽을 수 없습니다. 파일 경로와 PEM 형식을 확인해 주세요: ${path}`);
   }
+}
+
+function loadLocalRoot(root: string | undefined): string | null {
+  if (!root) return null;
+  if (!isAbsolute(root)) throw new Error('LOCAL_PROJECTS_ROOT 는 절대 경로여야 합니다 (예: /Users/me/projects).');
+  return resolve(root);
 }
 
 /** 테스트에서 환경을 바꿔 다시 읽을 때 사용 */

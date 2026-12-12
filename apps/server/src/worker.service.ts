@@ -14,6 +14,7 @@ import { DeliveryService } from './notification/delivery.service.js';
 import { BriefingService } from './notification/briefing.service.js';
 import { GithubLinkService } from './github/github-link.service.js';
 import { GithubSyncService } from './github/github-sync.service.js';
+import { LocalSourceService } from './local/local-source.service.js';
 import { ProjectService } from './project/project.service.js';
 import { ScanService } from './scan/scan.service.js';
 
@@ -43,6 +44,7 @@ export class WorkerService implements OnApplicationShutdown {
     private readonly channels: ChannelService,
     private readonly githubSync: GithubSyncService,
     private readonly githubLinks: GithubLinkService,
+    private readonly localSources: LocalSourceService,
     @Inject(APP_ENV) private readonly env: AppEnv,
   ) {}
 
@@ -58,6 +60,9 @@ export class WorkerService implements OnApplicationShutdown {
     );
     this.runner.register('github-sync', 'work', async (job) => {
       await this.githubSync.sync(job.payload.projectId as string);
+    });
+    this.runner.register('local-sync', 'work', async (job) => {
+      await this.localSources.sync(job.payload.projectId as string);
     });
     this.runner.register('reassess-vulnerability', 'work', async (job) => {
       await this.assessment.reassessVulnerability(job.payload.vulnerabilityId as string, job.payload.silent === true);
@@ -111,6 +116,7 @@ export class WorkerService implements OnApplicationShutdown {
         );
       }
       await this.githubSync.enqueueDue();
+      await this.localSources.enqueueDue();
       await this.deliveries.createDueDigests();
       await this.prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       await this.jobs.purgeFinished(new Date(Date.now() - 7 * DAY_MS));

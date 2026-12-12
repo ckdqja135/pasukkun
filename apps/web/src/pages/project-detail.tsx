@@ -8,6 +8,7 @@ import { FindingFilters, findingFilterToQuery, parseFindingFilter, writeFindingF
 import { FindingTable } from '@/components/finding-table';
 import { GithubMark } from '@/components/github-mark';
 import { GithubSourceCard, snapshotLabel } from '@/components/github-source-card';
+import { LocalSourceCard } from '@/components/local-source-card';
 import { NativeSelect } from '@/components/native-select';
 import { Pagination } from '@/components/pagination';
 import { ProjectForm } from '@/components/project-form';
@@ -142,13 +143,16 @@ export function ProjectDetailPage() {
 
         <TabsContent value="config" className="space-y-6">
           <GithubSourceCard project={p} />
+          <LocalSourceCard project={p} />
           <Card>
             <CardHeader>
-              <CardTitle>{p.github ? 'lockfile 직접 올리기' : '구성 등록'}</CardTitle>
+              <CardTitle>{p.github || p.local ? 'lockfile 직접 올리기' : '구성 등록'}</CardTitle>
               <CardDescription>
                 {p.github
                   ? '필요하면 lockfile 을 직접 올릴 수도 있습니다. 저장소의 lockfile 이 바뀌면 다음 확인 때 그 내용으로 다시 등록됩니다.'
-                  : '새 구성을 저장하면 스냅샷으로 남고, 그 구성으로 검사를 시작합니다.'}
+                  : p.local
+                    ? '필요하면 lockfile 을 직접 올릴 수도 있습니다. 폴더의 lockfile 이 바뀌면 다음 확인 때 그 내용으로 다시 등록됩니다.'
+                    : '새 구성을 저장하면 스냅샷으로 남고, 그 구성으로 검사를 시작합니다.'}
               </CardDescription>
             </CardHeader>
             <CardContent>

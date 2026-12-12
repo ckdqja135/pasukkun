@@ -18,6 +18,8 @@
     "openapi": "pnpm --filter @pasukkun/server openapi && pnpm --filter @pasukkun/api-types generate",
     "test:e2e": "pnpm --filter @pasukkun/server test:e2e",
     "typecheck": "pnpm --filter @pasukkun/server typecheck && pnpm --filter @pasukkun/web typecheck",
-    "user:list": "node apps/server/dist/cli.js user:list"
+    "user:list": "node apps/server/dist/cli.js user:list",
+    "project:runtime": "node apps/server/dist/cli.js project:runtime",
+    "project:folder": "node apps/server/dist/cli.js project:folder"
   }
 }

@@ -7,6 +7,7 @@ import { LOCKFILE_NAMES, LockfileError, parseLockfile, validateManualPackages, t
 import type { Prisma } from '../generated/prisma/client.js';
 import { JobService } from '../jobs/job.service.js';
 import type { ProjectGithubDto } from '../github/github.dto.js';
+import type { ProjectLocalDto } from '../local/local.dto.js';
 import type {
   ProjectCountsDto,
   ProjectDto,
@@ -26,6 +27,7 @@ export const OSV_DISCLOSURE =
 type ScanRow = Prisma.ScanRunGetPayload<{ include: { snapshot: { select: { seq: true } } } }>;
 type SnapshotRow = Prisma.ProjectSnapshotGetPayload<object>;
 type RepoSourceRow = Prisma.ProjectRepoSourceGetPayload<object>;
+type LocalSourceRow = Prisma.ProjectLocalSourceGetPayload<object>;
 
 type ParsedInput = { packages: ParsedPackage[]; warnings: LockfileWarning[]; lockfileVersion: number | null; format: LockfileFormat | null; sha: string | null };
 
@@ -41,6 +43,19 @@ export function toGithubDto(source: RepoSourceRow): ProjectGithubDto {
     lastChangedAt: source.lastChangedAt?.toISOString() ?? null,
     commitSha: source.commitSha,
     url: `https://github.com/${source.fullName}/blob/${encodeURIComponent(ref)}/${source.lockfilePath.split('/').map(encodeURIComponent).join('/')}`,
+  };
+}
+
+export function toLocalDto(source: LocalSourceRow): ProjectLocalDto {
+  return {
+    path: source.path,
+    lockfileName: source.lockfileName,
+    nodeVersion: source.nodeVersion,
+    nodeVersionFile: source.nodeVersionFile,
+    status: source.status === 'ERROR' ? 'ERROR' : 'OK',
+    error: source.error,
+    lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
+    lastChangedAt: source.lastChangedAt?.toISOString() ?? null,
   };
 }
 
@@ -70,7 +85,7 @@ export function toSnapshotDto(snapshot: SnapshotRow): SnapshotDto {
     id: snapshot.id,
     seq: snapshot.seq,
     inputType: snapshot.inputType,
-    source: snapshot.source === 'GITHUB' ? 'GITHUB' : 'UPLOAD',
+    source: snapshot.source === 'GITHUB' || snapshot.source === 'LOCAL' ? snapshot.source : 'UPLOAD',
     lockfileFormat: (snapshot.lockfileFormat as LockfileFormat | null) ?? null,
     sourceRef: snapshot.sourceRef,
     fileName: snapshot.fileName,
@@ -150,6 +165,7 @@ export class ProjectService {
         snapshots: { where: { isCurrent: true }, take: 1 },
         scans: { orderBy: { createdAt: 'desc' }, take: 1, include: { snapshot: { select: { seq: true } } } },
         repoSource: true,
+        localSource: true,
       },
     });
     if (!project) throw new NotFoundException('프로젝트를 찾을 수 없습니다.');
@@ -171,6 +187,7 @@ export class ProjectService {
       currentSnapshot: project.snapshots[0] ? toSnapshotDto(project.snapshots[0]) : null,
       lastScan: project.scans[0] ? toScanDto(project.scans[0]) : null,
       github: project.repoSource ? toGithubDto(project.repoSource) : null,
+      local: project.localSource ? toLocalDto(project.localSource) : null,
       counts: await this.counts(project.id),
     };
   }
@@ -323,22 +340,22 @@ export class ProjectService {
   }
 
   /**
-   * 저장소에서 가져온 lockfile 로 구성을 등록한다 (GitHub 연결 프로젝트의 자동 확인).
+   * 저장소나 맥 폴더에서 가져온 lockfile 로 구성을 등록한다 (GitHub·폴더 연결 프로젝트의 자동 확인).
    * 사용자 요청이 아니므로 시간당 등록 한도 대신 크기·패키지 수 제한만 적용한다. 해석 실패는 LockfileError 로 던진다.
    */
   async createSnapshotFromSource(
     projectId: string,
-    input: { content: string; packageJson: string | null; fileName: string; sourceRef: string | null },
+    input: { content: string; packageJson: string | null; fileName: string; sourceRef: string | null; source: 'GITHUB' | 'LOCAL' },
   ): Promise<SnapshotCreatedDto> {
     const project = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId } });
     const parsed = this.parseLockfileText(input.content, input.packageJson, input.fileName);
-    return this.saveSnapshot(project, parsed, { inputType: 'LOCKFILE', fileName: input.fileName.slice(0, 255), source: 'GITHUB', sourceRef: input.sourceRef });
+    return this.saveSnapshot(project, parsed, { inputType: 'LOCKFILE', fileName: input.fileName.slice(0, 255), source: input.source, sourceRef: input.sourceRef });
   }
 
   private async saveSnapshot(
     project: Prisma.ProjectGetPayload<object>,
     parsed: ParsedInput,
-    meta: { inputType: 'LOCKFILE' | 'MANUAL'; fileName: string | null; source: 'UPLOAD' | 'GITHUB'; sourceRef: string | null },
+    meta: { inputType: 'LOCKFILE' | 'MANUAL'; fileName: string | null; source: 'UPLOAD' | 'GITHUB' | 'LOCAL'; sourceRef: string | null },
   ): Promise<SnapshotCreatedDto> {
     const projectId = project.id;
     const result = await this.prisma.$transaction(

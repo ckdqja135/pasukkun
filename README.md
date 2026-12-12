@@ -133,6 +133,19 @@ Every 30 days, connect to GitHub again so pasukkun can confirm you still have ac
 - No GitHub token is stored. Only the repository and file location are kept.
 - To stop, remove the app from the repository on GitHub, or use **연결 해제** (Disconnect) on the project.
 
+### Link a folder on this Mac
+
+If the project's folder is on the same Mac as pasukkun, link the folder instead of uploading lockfiles.
+
+1. Open the project and go to the **구성 · 의존성** (Configuration · Dependencies) tab.
+2. In the **맥 폴더** (Mac folder) card, enter the full path of the folder that holds the lockfile and click **연결** (Link).
+3. pasukkun reads the folder right away, then every 10 minutes.
+
+- When the lockfile changes (for example after updating packages), the new version is registered and scanned automatically.
+- When the folder states an exact Node.js version in .nvmrc or .node-version, the project's runtime version is set to it. To keep that version off GitHub, keep .nvmrc out of the repository by listing it in the repository's local exclude list, which is never pushed.
+- Only folders inside the projects folder set by the service operator can be linked. pasukkun reads only the lockfile, package.json, and the version files above. It does not read your source code.
+- A project imported from GitHub cannot also be linked to a folder.
+
 ### Register by hand
 
 Click **프로젝트 등록** (Register project) and fill in the form.
@@ -155,6 +168,11 @@ Environment and exposure feed directly into priority, so set them accurately. Im
 - Status: **연결됨** (Connected), **확인 실패** (Check failed, retried at the next check), or **연결 끊김** (Disconnected, the app no longer has access to the repository).
 - **지금 확인** (Check now): look for lockfile changes right away.
 - **연결 해제** (Disconnect): stop checking. The project and its results stay.
+
+**For other projects**, a **맥 폴더** (Mac folder) card appears at the top (see [Link a folder on this Mac](#link-a-folder-on-this-mac)):
+- Folder, lockfile, the Node.js version read from the folder and the file it came from, last check, and last applied change.
+- Status: **연결됨** (Connected) or **확인 실패** (Check failed, retried at the next check).
+- **지금 확인** (Check now), **폴더 바꾸기** (Change folder), and **연결 해제** (Disconnect).
 
 **Uploading a lockfile yourself**
 1. Choose one of two ways:

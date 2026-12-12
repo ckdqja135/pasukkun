@@ -110,7 +110,7 @@ export class GithubSyncService {
         .fileText(token, repo.fullName, siblingPackageJson(source.lockfilePath), ref, PACKAGE_JSON_MAX_BYTES)
         .catch(() => null);
 
-      await this.projects.createSnapshotFromSource(projectId, { content, packageJson, fileName: source.lockfilePath, sourceRef: commitSha });
+      await this.projects.createSnapshotFromSource(projectId, { content, packageJson, fileName: source.lockfilePath, sourceRef: commitSha, source: 'GITHUB' });
       await this.prisma.projectRepoSource.update({
         where: { projectId },
         data: { ...current, lockfileSha: meta.sha, commitSha, status: 'OK', error: null, lastCheckedAt: now, lastChangedAt: now },

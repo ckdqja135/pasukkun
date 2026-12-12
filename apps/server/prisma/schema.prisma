@@ -407,6 +407,7 @@ model Project {
   findings     Finding[]
   events       NotificationEvent[]
   repoSource   ProjectRepoSource?
+  localSource  ProjectLocalSource?
 
   @@index([userId])
 }
@@ -443,6 +444,29 @@ model ProjectRepoSource {
   @@index([repoId])
 }
 
+/// 맥의 프로젝트 폴더에서 lockfile 과 Node.js 버전을 읽는 프로젝트의 연결 정보.
+/// 폴더는 LOCAL_PROJECTS_ROOT 안에 있어야 하고, 정해진 파일 이름만 읽는다.
+model ProjectLocalSource {
+  projectId       String    @id
+  /// 연결한 폴더의 실제 경로 (심볼릭 링크를 푼 값)
+  path            String
+  /// 마지막으로 읽은 lockfile 이름과 sha256. 같으면 다시 등록하지 않는다.
+  lockfileName    String?
+  lockfileSha     String?
+  /// 폴더에서 읽은 정확한 Node.js 버전과 그 파일 (.nvmrc, .node-version)
+  nodeVersion     String?
+  nodeVersionFile String?
+  /// OK / ERROR
+  status          String    @default("OK")
+  error           String?
+  lastCheckedAt   DateTime?
+  lastChangedAt   DateTime?
+  createdAt       DateTime  @default(now())
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([lastCheckedAt])
+}
+
 model ProjectTechnology {
   projectId    String
   technologyId String
@@ -462,7 +486,7 @@ model ProjectSnapshot {
   projectId       String
   seq             Int
   inputType       SnapshotInputType
-  /// UPLOAD(화면에서 올림) / GITHUB(저장소에서 가져옴)
+  /// UPLOAD(화면에서 올림) / GITHUB(저장소에서 가져옴) / LOCAL(맥 폴더에서 읽음)
   source          String            @default("UPLOAD")
   /// NPM / PNPM / YARN
   lockfileFormat  String?

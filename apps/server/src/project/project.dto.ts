@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { ProjectGithubDto } from '../github/github.dto.js';
+import { ProjectLocalDto } from '../local/local.dto.js';
 import {
   ArrayMaxSize,
   IsArray,
@@ -173,8 +174,8 @@ export class SnapshotDto {
   id: string;
   seq: number;
   inputType: 'LOCKFILE' | 'MANUAL';
-  /** UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴) */
-  source: 'UPLOAD' | 'GITHUB';
+  /** UPLOAD(화면에서 올림) / GITHUB(저장소에서 자동으로 가져옴) / LOCAL(맥 폴더에서 자동으로 읽음) */
+  source: 'UPLOAD' | 'GITHUB' | 'LOCAL';
   lockfileFormat: 'NPM' | 'PNPM' | 'YARN' | null;
   /** GitHub 에서 가져온 시점의 커밋 */
   sourceRef: string | null;
@@ -210,6 +211,8 @@ export class ProjectDto {
   counts: ProjectCountsDto;
   /** GitHub 저장소와 연결된 프로젝트면 그 정보 */
   github: ProjectGithubDto | null;
+  /** 맥 폴더와 연결된 프로젝트면 그 정보 */
+  local: ProjectLocalDto | null;
 }
 
 export class ManualPackageDto {
